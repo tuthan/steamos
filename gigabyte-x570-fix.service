@@ -1,0 +1,8 @@
+[Unit]
+Description=Gigabyte X570 Platform Sensor Fix
+
+[Service]
+ExecStart=/bin/sh -c 'echo disabled > /sys/class/thermal/thermal_zone1/mode'
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Disable spurious ACPI wakeup for Gigabyte X570i
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c "for device in GPP0 SWDS XHC0; do if grep -q \"$device.*enabled\" /proc/acpi/wakeup; then echo $device > /proc/acpi/wakeup; fi; done"
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
