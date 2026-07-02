@@ -8,6 +8,8 @@ mount_units="mnt-DataDrive.mount mnt-DataDrive.automount"
 tracked_units="$services $mount_units"
 enabled_units="$services mnt-DataDrive.automount"
 target_systemd_dir=/etc/systemd/system
+mount_point=/mnt/DataDrive
+mount_user=deck
 readonly_changed=0
 
 usage() {
@@ -113,13 +115,40 @@ run_diff() {
     done
 }
 
+install_mount_point() {
+    if id -u "$mount_user" >/dev/null 2>&1; then
+        mount_group=$(id -gn "$mount_user")
+        install -d -o "$mount_user" -g "$mount_group" -m 0755 "$mount_point"
+    else
+        install -d -m 0755 "$mount_point"
+        printf 'warning: user %s does not exist; leaving %s owned by root\n' "$mount_user" "$mount_point" >&2
+    fi
+}
+
+set_mounted_drive_owner() {
+    if ! id -u "$mount_user" >/dev/null 2>&1; then
+        return 0
+    fi
+
+    mount_group=$(id -gn "$mount_user")
+
+    systemctl start mnt-DataDrive.automount
+    if systemctl start mnt-DataDrive.mount; then
+        chown "$mount_user:$mount_group" "$mount_point"
+        chmod 0755 "$mount_point"
+        printf 'set %s owner to %s:%s\n' "$mount_point" "$mount_user" "$mount_group"
+    else
+        printf 'warning: could not mount %s now; ownership will not be changed until the drive is mounted\n' "$mount_point" >&2
+    fi
+}
+
 run_install() {
     need_root
     trap restore_readonly_if_needed EXIT INT TERM
     disable_readonly_if_needed
 
     install -d -m 0755 "$target_systemd_dir"
-    install -d -m 0755 /mnt/DataDrive
+    install_mount_point
 
     for unit in $tracked_units; do
         install -m 0644 "$repo_dir/$unit" "$target_systemd_dir/$unit"
@@ -127,6 +156,7 @@ run_install() {
 
     systemctl daemon-reload
     systemctl enable $enabled_units
+    set_mounted_drive_owner
 
     printf 'installed SteamOS machine fixes\n'
 }

@@ -33,7 +33,7 @@ From this repo:
 sudo ./steamos-fixes.sh install
 ```
 
-This copies the service, mount, and automount units into `/etc/systemd/system`, reloads systemd, and enables:
+This creates `/mnt/DataDrive` if needed, copies the service, mount, and automount units into `/etc/systemd/system`, reloads systemd, and enables:
 
 ```sh
 gigabyte-x570-fix.service disable-wakeup.service mnt-DataDrive.automount
@@ -45,7 +45,9 @@ Run the one-shot services immediately without rebooting:
 sudo systemctl start gigabyte-x570-fix.service disable-wakeup.service
 ```
 
-Start the automount immediately:
+The installer also starts the DataDrive automount, mounts the drive once when it is available, and sets the mounted filesystem root to `deck:deck`. For ext4, that ownership is stored on the drive itself and survives future mounts.
+
+Start the automount manually if needed:
 
 ```sh
 sudo systemctl start mnt-DataDrive.automount
@@ -79,11 +81,12 @@ Check that the expected units are enabled:
 systemctl is-enabled gigabyte-x570-fix.service disable-wakeup.service mnt-DataDrive.automount
 ```
 
-Check the current mount state:
+Check the current mount state and ownership:
 
 ```sh
 systemctl status mnt-DataDrive.automount mnt-DataDrive.mount
 findmnt /mnt/DataDrive
+stat -c '%U:%G %n' /mnt/DataDrive
 ```
 
 Check the current ACPI wake state:
