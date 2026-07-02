@@ -3,7 +3,7 @@ Description=DataDrive mount
 
 [Mount]
 What=UUID=3148dcf9-7836-447c-b3fe-ed72749c6e53
-Where=/mnt/DataDrive
+Where=/var/mnt/DataDrive
 Type=ext4
 Options=defaults,noatime,nofail
 TimeoutSec=10

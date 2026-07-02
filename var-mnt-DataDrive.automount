@@ -2,7 +2,7 @@
 Description=DataDrive automount
 
 [Automount]
-Where=/mnt/DataDrive
+Where=/var/mnt/DataDrive
 TimeoutIdleSec=1min
 
 [Install]

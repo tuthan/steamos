@@ -4,11 +4,12 @@ set -eu
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 services="gigabyte-x570-fix.service disable-wakeup.service"
-mount_units="mnt-DataDrive.mount mnt-DataDrive.automount"
+mount_units="var-mnt-DataDrive.mount var-mnt-DataDrive.automount"
 tracked_units="$services $mount_units"
-enabled_units="$services mnt-DataDrive.automount"
+enabled_units="$services var-mnt-DataDrive.automount"
+legacy_units="mnt-DataDrive.mount mnt-DataDrive.automount"
 target_systemd_dir=/etc/systemd/system
-mount_point=/mnt/DataDrive
+mount_point=/var/mnt/DataDrive
 mount_user=deck
 readonly_changed=0
 
@@ -125,6 +126,16 @@ install_mount_point() {
     fi
 }
 
+disable_legacy_mount_units() {
+    for unit in $legacy_units; do
+        if systemctl list-unit-files "$unit" >/dev/null 2>&1 || [ -e "$target_systemd_dir/$unit" ]; then
+            systemctl stop "$unit" >/dev/null 2>&1 || true
+            systemctl disable "$unit" >/dev/null 2>&1 || true
+            rm -f "$target_systemd_dir/$unit"
+        fi
+    done
+}
+
 set_mounted_drive_owner() {
     if ! id -u "$mount_user" >/dev/null 2>&1; then
         return 0
@@ -132,8 +143,8 @@ set_mounted_drive_owner() {
 
     mount_group=$(id -gn "$mount_user")
 
-    systemctl start mnt-DataDrive.automount
-    if systemctl start mnt-DataDrive.mount; then
+    systemctl start var-mnt-DataDrive.automount
+    if systemctl start var-mnt-DataDrive.mount; then
         chown "$mount_user:$mount_group" "$mount_point"
         chmod 0755 "$mount_point"
         printf 'set %s owner to %s:%s\n' "$mount_point" "$mount_user" "$mount_group"
@@ -149,12 +160,14 @@ run_install() {
 
     install -d -m 0755 "$target_systemd_dir"
     install_mount_point
+    disable_legacy_mount_units
 
     for unit in $tracked_units; do
         install -m 0644 "$repo_dir/$unit" "$target_systemd_dir/$unit"
     done
 
     systemctl daemon-reload
+    systemctl reset-failed $legacy_units $mount_units >/dev/null 2>&1 || true
     systemctl enable $enabled_units
     set_mounted_drive_owner
 
