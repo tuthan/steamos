@@ -4,20 +4,22 @@ set -eu
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 services="gigabyte-x570-fix.service disable-wakeup.service"
+mount_units="mnt-DataDrive.mount mnt-DataDrive.automount"
+tracked_units="$services $mount_units"
+enabled_units="$services mnt-DataDrive.automount"
 target_systemd_dir=/etc/systemd/system
-target_fstab=/etc/fstab
 readonly_changed=0
 
 usage() {
-    cat <<'EOF'
+    cat <<'USAGE'
 Usage: ./steamos-fixes.sh <command>
 
 Commands:
-  check      Report whether tracked files are installed and units are enabled.
+  check      Report whether tracked units are installed and enabled.
   diff       Show differences between tracked files and installed files.
-  install    Install tracked files, enable units, and back up /etc/fstab first.
+  install    Install tracked systemd units and enable them.
   reinstall  Same as install; intended for use after a SteamOS update.
-EOF
+USAGE
 }
 
 need_root() {
@@ -47,8 +49,7 @@ restore_readonly_if_needed() {
 
 installed_file_for() {
     case "$1" in
-        fstab) printf '%s\n' "$target_fstab" ;;
-        *.service) printf '%s/%s\n' "$target_systemd_dir" "$1" ;;
+        *.service | *.mount | *.automount) printf '%s/%s\n' "$target_systemd_dir" "$1" ;;
         *) return 1 ;;
     esac
 }
@@ -78,7 +79,7 @@ check_file() {
 check_units() {
     failed=0
 
-    for unit in $services; do
+    for unit in $enabled_units; do
         if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
             printf 'ok: %s is enabled\n' "$unit"
         else
@@ -93,8 +94,7 @@ check_units() {
 run_check() {
     failed=0
 
-    check_file fstab || failed=1
-    for unit in $services; do
+    for unit in $tracked_units; do
         check_file "$unit" || failed=1
     done
     check_units || failed=1
@@ -103,7 +103,7 @@ run_check() {
 }
 
 run_diff() {
-    for src in fstab $services; do
+    for src in $tracked_units; do
         dst=$(installed_file_for "$src")
         if [ -f "$dst" ]; then
             diff -u "$dst" "$repo_dir/$src" || true
@@ -113,30 +113,20 @@ run_diff() {
     done
 }
 
-backup_fstab() {
-    if [ -f "$target_fstab" ]; then
-        backup=$target_fstab.backup-$(date +%Y%m%d-%H%M%S)
-        cp -a "$target_fstab" "$backup"
-        printf 'backed up %s to %s\n' "$target_fstab" "$backup"
-    fi
-}
-
 run_install() {
     need_root
     trap restore_readonly_if_needed EXIT INT TERM
     disable_readonly_if_needed
 
     install -d -m 0755 "$target_systemd_dir"
+    install -d -m 0755 /mnt/DataDrive
 
-    for unit in $services; do
+    for unit in $tracked_units; do
         install -m 0644 "$repo_dir/$unit" "$target_systemd_dir/$unit"
     done
 
-    backup_fstab
-    install -m 0644 "$repo_dir/fstab" "$target_fstab"
-
     systemctl daemon-reload
-    systemctl enable $services
+    systemctl enable $enabled_units
 
     printf 'installed SteamOS machine fixes\n'
 }

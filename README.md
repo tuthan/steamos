@@ -6,8 +6,24 @@ Small set of machine-local fixes for running SteamOS on this Gigabyte X570 syste
 
 - `gigabyte-x570-fix.service` disables `thermal_zone1`, which avoids the Gigabyte X570 platform sensor sleep/resume issue.
 - `disable-wakeup.service` disables spurious ACPI wake sources (`GPP0`, `SWDS`, `XHC0`) after boot so the machine stays asleep.
-- `fstab` is the current known-good `/etc/fstab`, including the SteamOS partitions and the `/mnt/DataDrive` mount.
-- `steamos-fixes.sh` checks and reapplies these files after SteamOS updates.
+- `mnt-DataDrive.mount` and `mnt-DataDrive.automount` mount `/mnt/DataDrive` by UUID without relying on `/etc/fstab`.
+- `fstab` is a reference snapshot of the current known-good SteamOS `/etc/fstab`; it is not installed by the helper because SteamOS updates can reset it.
+- `steamos-fixes.sh` checks and reapplies these systemd units after SteamOS updates.
+
+## Why the drive mount is not in fstab
+
+SteamOS can replace `/etc/fstab` during an update. The extra drive mount is more durable as systemd units in `/etc/systemd/system`, which has already been surviving updates on this machine.
+
+The `DataDrive` entry from `fstab`:
+
+```fstab
+UUID=3148dcf9-7836-447c-b3fe-ed72749c6e53 /mnt/DataDrive ext4 defaults,noatime,nofail,x-systemd.automount,x-systemd.device-timeout=10,x-systemd.idle-timeout=1min 0 0
+```
+
+is represented by:
+
+- `mnt-DataDrive.mount`
+- `mnt-DataDrive.automount`
 
 ## Install or reinstall
 
@@ -17,12 +33,22 @@ From this repo:
 sudo ./steamos-fixes.sh install
 ```
 
-This copies the service units into `/etc/systemd/system`, enables them, reloads systemd, and installs `fstab` to `/etc/fstab` after saving a timestamped backup.
+This copies the service, mount, and automount units into `/etc/systemd/system`, reloads systemd, and enables:
+
+```sh
+gigabyte-x570-fix.service disable-wakeup.service mnt-DataDrive.automount
+```
 
 Run the one-shot services immediately without rebooting:
 
 ```sh
 sudo systemctl start gigabyte-x570-fix.service disable-wakeup.service
+```
+
+Start the automount immediately:
+
+```sh
+sudo systemctl start mnt-DataDrive.automount
 ```
 
 ## Check after a SteamOS update
@@ -47,10 +73,17 @@ sudo ./steamos-fixes.sh reinstall
 
 ## Verify the fixes
 
-Check that both units are enabled:
+Check that the expected units are enabled:
 
 ```sh
-systemctl is-enabled gigabyte-x570-fix.service disable-wakeup.service
+systemctl is-enabled gigabyte-x570-fix.service disable-wakeup.service mnt-DataDrive.automount
+```
+
+Check the current mount state:
+
+```sh
+systemctl status mnt-DataDrive.automount mnt-DataDrive.mount
+findmnt /mnt/DataDrive
 ```
 
 Check the current ACPI wake state:
@@ -67,6 +100,6 @@ cat /sys/class/thermal/thermal_zone1/mode
 
 ## Notes
 
-- This repo is intentionally machine-specific. Do not apply the `fstab` on another machine without checking the UUIDs first.
+- This repo is intentionally machine-specific. Do not apply the mount unit or `fstab` reference on another machine without checking the UUIDs first.
 - The helper will temporarily run `steamos-readonly disable` when that command exists and reports the system as readonly, then restore readonly mode at the end.
-- `/etc/fstab` backups are stored next to the real file as `/etc/fstab.backup-YYYYmmdd-HHMMSS`.
+- If SteamOS resets `/etc/fstab`, that is okay; the extra drive mount is handled by systemd now.
