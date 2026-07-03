@@ -5,7 +5,7 @@ Small set of machine-local fixes for running SteamOS on this Gigabyte X570 syste
 ## What is tracked
 
 - `gigabyte-x570-fix.service` disables `thermal_zone1`, which avoids the Gigabyte X570 platform sensor sleep/resume issue.
-- `disable-wakeup.service` disables spurious ACPI wake sources (`GPP0`, `SWDS`, `XHC0`) after boot so the machine stays asleep.
+- `disable-wakeup.service` disables spurious ACPI wake sources (`GPP0`, `GPP8`, `SWUS`, `SWDS`, `GP12`, `GP13`, `XHC0`) and all USB device wakeup after boot so the machine stays asleep.
 - `wifi-wol.service` enables Wi-Fi Wake-on-WLAN magic-packet wake for `wlan0` after boot.
 - `var-mnt-DataDrive.mount` and `var-mnt-DataDrive.automount` mount `/var/mnt/DataDrive` by UUID without relying on `/etc/fstab`. On this SteamOS install, `/mnt` is a symlink to `/var/mnt`, so the drive is still reachable at `/mnt/DataDrive`.
 - `fstab` is a reference snapshot of the current known-good SteamOS `/etc/fstab`; it is not installed by the helper because SteamOS updates can reset it.
@@ -90,10 +90,11 @@ findmnt /var/mnt/DataDrive
 stat -c '%U:%G %n' /var/mnt/DataDrive
 ```
 
-Check the current ACPI wake state:
+Check the current ACPI and USB wake state:
 
 ```sh
 cat /proc/acpi/wakeup
+for wakeup in /sys/bus/usb/devices/*/power/wakeup; do echo "$wakeup: $(cat "$wakeup")"; done
 ```
 
 Check Wi-Fi Wake-on-WLAN:
