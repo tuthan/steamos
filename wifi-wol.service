@@ -1,0 +1,12 @@
+[Unit]
+Description=Enable Wi-Fi Wake-on-WLAN
+After=sys-subsystem-net-devices-wlan0.device
+Wants=sys-subsystem-net-devices-wlan0.device
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo enabled > /sys/class/net/wlan0/device/power/wakeup; phy=$(cat /sys/class/net/wlan0/phy80211/name); iw phy "$phy" wowlan enable magic-packet'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

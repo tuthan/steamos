@@ -6,6 +6,7 @@ Small set of machine-local fixes for running SteamOS on this Gigabyte X570 syste
 
 - `gigabyte-x570-fix.service` disables `thermal_zone1`, which avoids the Gigabyte X570 platform sensor sleep/resume issue.
 - `disable-wakeup.service` disables spurious ACPI wake sources (`GPP0`, `SWDS`, `XHC0`) after boot so the machine stays asleep.
+- `wifi-wol.service` enables Wi-Fi Wake-on-WLAN magic-packet wake for `wlan0` after boot.
 - `var-mnt-DataDrive.mount` and `var-mnt-DataDrive.automount` mount `/var/mnt/DataDrive` by UUID without relying on `/etc/fstab`. On this SteamOS install, `/mnt` is a symlink to `/var/mnt`, so the drive is still reachable at `/mnt/DataDrive`.
 - `fstab` is a reference snapshot of the current known-good SteamOS `/etc/fstab`; it is not installed by the helper because SteamOS updates can reset it.
 - `steamos-fixes.sh` checks and reapplies these systemd units after SteamOS updates.
@@ -36,13 +37,13 @@ sudo ./steamos-fixes.sh install
 This creates `/var/mnt/DataDrive` if needed, copies the service, mount, and automount units into `/etc/systemd/system`, reloads systemd, and enables:
 
 ```sh
-gigabyte-x570-fix.service disable-wakeup.service var-mnt-DataDrive.automount
+gigabyte-x570-fix.service disable-wakeup.service wifi-wol.service var-mnt-DataDrive.automount
 ```
 
 Run the one-shot services immediately without rebooting:
 
 ```sh
-sudo systemctl start gigabyte-x570-fix.service disable-wakeup.service
+sudo systemctl start gigabyte-x570-fix.service disable-wakeup.service wifi-wol.service
 ```
 
 The installer also starts the DataDrive automount, mounts the drive once when it is available, and sets the mounted filesystem root to `deck:deck`. For ext4, that ownership is stored on the drive itself and survives future mounts.
@@ -78,7 +79,7 @@ sudo ./steamos-fixes.sh reinstall
 Check that the expected units are enabled:
 
 ```sh
-systemctl is-enabled gigabyte-x570-fix.service disable-wakeup.service var-mnt-DataDrive.automount
+systemctl is-enabled gigabyte-x570-fix.service disable-wakeup.service wifi-wol.service var-mnt-DataDrive.automount
 ```
 
 Check the current mount state and ownership:
@@ -93,6 +94,13 @@ Check the current ACPI wake state:
 
 ```sh
 cat /proc/acpi/wakeup
+```
+
+Check Wi-Fi Wake-on-WLAN:
+
+```sh
+cat /sys/class/net/wlan0/device/power/wakeup
+iw phy "$(cat /sys/class/net/wlan0/phy80211/name)" wowlan show
 ```
 
 Check the thermal zone mode:

@@ -3,7 +3,7 @@ set -eu
 
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-services="gigabyte-x570-fix.service disable-wakeup.service"
+services="gigabyte-x570-fix.service disable-wakeup.service wifi-wol.service"
 mount_units="var-mnt-DataDrive.mount var-mnt-DataDrive.automount"
 tracked_units="$services $mount_units"
 enabled_units="$services var-mnt-DataDrive.automount"
@@ -145,9 +145,14 @@ set_mounted_drive_owner() {
 
     systemctl start var-mnt-DataDrive.automount
     if systemctl start var-mnt-DataDrive.mount; then
-        chown "$mount_user:$mount_group" "$mount_point"
-        chmod 0755 "$mount_point"
-        printf 'set %s owner to %s:%s\n' "$mount_point" "$mount_user" "$mount_group"
+        current_owner=$(stat -c '%U:%G' "$mount_point")
+        current_mode=$(stat -c '%a' "$mount_point")
+
+        if [ "$current_owner" != "$mount_user:$mount_group" ] || [ "$current_mode" != "755" ]; then
+            chown "$mount_user:$mount_group" "$mount_point"
+            chmod 0755 "$mount_point"
+            printf 'set %s owner/mode to %s:%s 0755\n' "$mount_point" "$mount_user" "$mount_group"
+        fi
     else
         printf 'warning: could not mount %s now; ownership will not be changed until the drive is mounted\n' "$mount_point" >&2
     fi
