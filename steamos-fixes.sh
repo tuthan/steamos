@@ -12,15 +12,19 @@ target_systemd_dir=/etc/systemd/system
 mount_point=/var/mnt/DataDrive
 mount_user=deck
 readonly_changed=0
+grub_default_file=/etc/default/grub
+grub_cmdline_var=GRUB_CMDLINE_LINUX_DEFAULT
+grub_required_arg=amdgpu.ppfeaturemask=0xfff73fff
+grub_changed=0
 
 usage() {
     cat <<'USAGE'
 Usage: ./steamos-fixes.sh <command>
 
 Commands:
-  check      Report whether tracked units are installed and enabled.
-  diff       Show differences between tracked files and installed files.
-  install    Install tracked systemd units and enable them.
+  check      Report whether tracked units are installed/enabled and GRUB is set.
+  diff       Show differences between tracked files and installed files/config.
+  install    Install tracked systemd units, enable them, and update GRUB.
   reinstall  Same as install; intended for use after a SteamOS update.
 USAGE
 }
@@ -94,6 +98,101 @@ check_units() {
     return "$failed"
 }
 
+grub_cmdline_has_required_arg() {
+    [ -f "$grub_default_file" ] || return 1
+
+    sed -n "s/^$grub_cmdline_var=//p" "$grub_default_file" |
+        tr -d '"' |
+        tr ' ' '\n' |
+        grep -Fxq "$grub_required_arg"
+}
+
+check_grub_cmdline() {
+    if [ ! -f "$grub_default_file" ]; then
+        printf 'missing: %s does not exist\n' "$grub_default_file"
+        return 1
+    fi
+
+    if grub_cmdline_has_required_arg; then
+        printf 'ok: %s includes %s\n' "$grub_cmdline_var" "$grub_required_arg"
+    else
+        printf 'changed: %s does not include %s in %s\n' "$grub_cmdline_var" "$grub_required_arg" "$grub_default_file"
+        return 1
+    fi
+}
+
+write_grub_default_with_required_arg() {
+    src=$1
+    dst=$2
+
+    awk -v key="$grub_cmdline_var" -v arg="$grub_required_arg" '
+        BEGIN { found = 0 }
+        index($0, key "=") == 1 {
+            found = 1
+            value = substr($0, length(key) + 2)
+            if (value ~ /^".*"$/) {
+                value = substr(value, 2, length(value) - 2)
+            }
+            if ((" " value " ") !~ (" " arg " ")) {
+                value = value " " arg
+                sub(/^ /, "", value)
+            }
+            print key "=\"" value "\""
+            next
+        }
+        { print }
+        END {
+            if (!found) {
+                print key "=\"" arg "\""
+            }
+        }
+    ' "$src" >"$dst"
+}
+
+diff_grub_cmdline() {
+    if [ ! -f "$grub_default_file" ]; then
+        printf 'missing: %s does not exist\n' "$grub_default_file"
+        return
+    fi
+
+    tmp=$(mktemp)
+    write_grub_default_with_required_arg "$grub_default_file" "$tmp"
+    diff -u "$grub_default_file" "$tmp" || true
+    rm -f "$tmp"
+}
+
+install_grub_cmdline() {
+    tmp=$(mktemp)
+
+    if [ -f "$grub_default_file" ]; then
+        write_grub_default_with_required_arg "$grub_default_file" "$tmp"
+    else
+        printf '%s="%s"\n' "$grub_cmdline_var" "$grub_required_arg" >"$tmp"
+    fi
+
+    if [ ! -f "$grub_default_file" ] || ! cmp -s "$grub_default_file" "$tmp"; then
+        install -d -m 0755 "$(dirname -- "$grub_default_file")"
+        install -m 0644 "$tmp" "$grub_default_file"
+        grub_changed=1
+        printf 'updated %s with %s\n' "$grub_default_file" "$grub_required_arg"
+    fi
+
+    rm -f "$tmp"
+}
+
+regenerate_grub_config_if_needed() {
+    [ "$grub_changed" -eq 1 ] || return 0
+
+    if command -v update-grub >/dev/null 2>&1; then
+        update-grub
+    elif command -v grub-mkconfig >/dev/null 2>&1 && [ -d /boot/grub ]; then
+        grub-mkconfig -o /boot/grub/grub.cfg
+    else
+        printf 'warning: GRUB defaults changed, but no known GRUB config generator was found\n' >&2
+        printf 'warning: regenerate GRUB config before rebooting so %s takes effect\n' "$grub_required_arg" >&2
+    fi
+}
+
 run_check() {
     failed=0
 
@@ -101,6 +200,7 @@ run_check() {
         check_file "$unit" || failed=1
     done
     check_units || failed=1
+    check_grub_cmdline || failed=1
 
     return "$failed"
 }
@@ -114,6 +214,7 @@ run_diff() {
             printf 'missing: %s is not installed at %s\n' "$src" "$dst"
         fi
     done
+    diff_grub_cmdline
 }
 
 install_mount_point() {
@@ -175,6 +276,8 @@ run_install() {
     systemctl reset-failed $legacy_units $mount_units >/dev/null 2>&1 || true
     systemctl enable $enabled_units
     set_mounted_drive_owner
+    install_grub_cmdline
+    regenerate_grub_config_if_needed
 
     printf 'installed SteamOS machine fixes\n'
 }

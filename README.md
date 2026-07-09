@@ -9,7 +9,7 @@ Small set of machine-local fixes for running SteamOS on this Gigabyte X570 syste
 - `wifi-wol.service` enables Wi-Fi Wake-on-WLAN magic-packet wake for `wlan0` after boot.
 - `var-mnt-DataDrive.mount` and `var-mnt-DataDrive.automount` mount `/var/mnt/DataDrive` by UUID without relying on `/etc/fstab`. On this SteamOS install, `/mnt` is a symlink to `/var/mnt`, so the drive is still reachable at `/mnt/DataDrive`.
 - `fstab` is a reference snapshot of the current known-good SteamOS `/etc/fstab`; it is not installed by the helper because SteamOS updates can reset it.
-- `steamos-fixes.sh` checks and reapplies these systemd units after SteamOS updates.
+- `steamos-fixes.sh` checks and reapplies these systemd units after SteamOS updates, and makes sure `/etc/default/grub` includes `amdgpu.ppfeaturemask=0xfff73fff` in `GRUB_CMDLINE_LINUX_DEFAULT`.
 
 ## Why the drive mount is not in fstab
 
@@ -34,7 +34,7 @@ From this repo:
 sudo ./steamos-fixes.sh install
 ```
 
-This creates `/var/mnt/DataDrive` if needed, copies the service, mount, and automount units into `/etc/systemd/system`, reloads systemd, and enables:
+This creates `/var/mnt/DataDrive` if needed, copies the service, mount, and automount units into `/etc/systemd/system`, reloads systemd, updates `/etc/default/grub`, and enables:
 
 ```sh
 gigabyte-x570-fix.service disable-wakeup.service wifi-wol.service var-mnt-DataDrive.automount
@@ -108,6 +108,12 @@ Check the thermal zone mode:
 
 ```sh
 cat /sys/class/thermal/thermal_zone1/mode
+```
+
+Check the current booted kernel command line after rebooting:
+
+```sh
+cat /proc/cmdline | tr ' ' '\n' | grep -x 'amdgpu.ppfeaturemask=0xfff73fff'
 ```
 
 ## Notes
